@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Driver Monitor — Architecture</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+:root{--bg:#090b0f;--s:#10141c;--b:#1a2035;--accent:#00d4ff;--warn:#ff5722;--ok:#00e676;--amber:#ffab00;--text:#dde4f0;--dim:#4a5568;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;padding:2rem;
+  background-image:radial-gradient(ellipse 60% 40% at 10% 0%,#00d4ff0a,transparent),
+                   radial-gradient(ellipse 50% 40% at 90% 100%,#ff57220a,transparent);}
+
+h1{font-size:1.9rem;font-weight:800;letter-spacing:-0.5px;margin-bottom:.3rem;}
+h1 span{color:var(--accent);}
+.sub{color:var(--dim);font-family:'JetBrains Mono',monospace;font-size:.72rem;margin-bottom:2.5rem;letter-spacing:1px;}
+
+/* ── TABS ── */
+.tabs{display:flex;gap:.5rem;margin-bottom:1.5rem;flex-wrap:wrap;}
+.tab{font-family:'JetBrains Mono',monospace;font-size:.7rem;letter-spacing:1px;text-transform:uppercase;
+  padding:.45rem 1.1rem;border-radius:6px;border:1px solid var(--b);background:var(--s);
+  color:var(--dim);cursor:pointer;transition:all .2s;}
+.tab.active,.tab:hover{border-color:var(--accent);color:var(--accent);}
+.panel{display:none;}.panel.active{display:block;}
+
+/* ── CARDS ── */
+.card{background:var(--s);border:1px solid var(--b);border-radius:10px;padding:1.25rem;position:relative;overflow:hidden;margin-bottom:1rem;}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+.card.cyan::before{background:var(--accent);}
+.card.orange::before{background:var(--warn);}
+.card.green::before{background:var(--ok);}
+.card.amber::before{background:var(--amber);}
+.card-title{font-size:.75rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:1rem;display:flex;align-items:center;gap:.5rem;}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;}
+.cyan .dot{background:var(--accent);}
+.orange .dot{background:var(--warn);}
+.green .dot{background:var(--ok);}
+.amber .dot{background:var(--amber);}
+
+/* ── FLOW DIAGRAM ── */
+.flow-wrap{display:flex;flex-direction:column;align-items:center;gap:0;}
+.flow-node{display:flex;align-items:center;gap:.75rem;background:#0d1018;border:1px solid var(--b);
+  border-radius:8px;padding:.7rem 1rem;width:100%;max-width:480px;cursor:default;
+  transition:border-color .2s,transform .15s;}
+.flow-node:hover{border-color:var(--accent)66;transform:translateX(4px);}
+.flow-node .icon{font-size:1.1rem;width:1.5rem;text-align:center;flex-shrink:0;}
+.flow-node .fname{font-weight:700;font-size:.8rem;}
+.flow-node .fdesc{color:var(--dim);font-size:.65rem;font-family:'JetBrains Mono',monospace;}
+.flow-node .ftag{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:.6rem;
+  padding:.15rem .5rem;border-radius:4px;flex-shrink:0;}
+.ftag.core{background:#00d4ff18;color:var(--accent);border:1px solid var(--accent)44;}
+.ftag.plugin{background:#ffab0018;color:var(--amber);border:1px solid var(--amber)44;}
+.ftag.model{background:#00e67618;color:var(--ok);border:1px solid var(--ok)44;}
+.arrow{color:var(--dim);font-size:1.1rem;line-height:1;padding:.15rem 0;}
+
+/* ── FILE TREE ── */
+.tree{font-family:'JetBrains Mono',monospace;font-size:.72rem;line-height:2;background:#0a0c10;border-radius:8px;padding:1rem;}
+.tree .folder{color:var(--accent);font-weight:700;}
+.tree .file{color:#7a8aaa;}
+.tree .file.main{color:var(--text);font-weight:700;}
+.tree .file.plugin{color:var(--amber);}
+.tree .comment{color:var(--dim);margin-left:.75rem;}
+.tree .i1{padding-left:1.2rem;}
+.tree .i2{padding-left:2.4rem;}
+
+/* ── CHECKLIST ── */
+.checklist{display:flex;flex-direction:column;gap:.5rem;}
+.check-item{display:flex;align-items:flex-start;gap:.75rem;background:#0d1018;border:1px solid var(--b);
+  border-radius:7px;padding:.75rem;cursor:pointer;transition:border-color .2s;}
+.check-item:hover{border-color:var(--b);}
+.check-item input{display:none;}
+.check-box{width:18px;height:18px;border-radius:4px;border:2px solid var(--b);flex-shrink:0;
+  margin-top:1px;display:flex;align-items:center;justify-content:center;transition:all .2s;font-size:.7rem;}
+.check-item.done .check-box{background:var(--ok);border-color:var(--ok);color:#000;}
+.check-item.done .clabel{text-decoration:line-through;color:var(--dim);}
+.clabel{font-size:.8rem;font-weight:700;}
+.cdesc{font-size:.68rem;color:var(--dim);font-family:'JetBrains Mono',monospace;margin-top:.2rem;}
+.csection{font-size:.65rem;letter-spacing:2px;color:var(--dim);text-transform:uppercase;margin-top:1rem;margin-bottom:.25rem;padding-left:.25rem;}
+
+/* ── GRID ── */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:1rem;}
+@media(max-width:640px){.g2{grid-template-columns:1fr;}}
+
+/* ── CODE BLOCK ── */
+.code{font-family:'JetBrains Mono',monospace;font-size:.7rem;background:#0a0c10;border-radius:8px;
+  padding:1rem;border:1px solid var(--b);line-height:1.9;overflow-x:auto;}
+.code .cmd{color:var(--ok);}
+.code .comment{color:var(--dim);}
+.code .highlight{color:var(--amber);}
+
+/* ── LEGEND ── */
+.legend{display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem;}
+.leg{display:flex;align-items:center;gap:.4rem;font-size:.68rem;color:var(--dim);}
+.leg-dot{width:8px;height:8px;border-radius:50%;}
+</style>
+</head>
+<body>
+
+<h1>Driver <span>Monitor</span> System</h1>
+<div class="sub">// RASPBERRY PI PROJECT — PC ↔ PI PORTABLE · PLUGIN-READY ARCHITECTURE</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('flow')">System Flow</div>
+  <div class="tab" onclick="showTab('tree')">File Structure</div>
+  <div class="tab" onclick="showTab('setup')">Setup Checklist</div>
+  <div class="tab" onclick="showTab('plugin')">Adding Alcohol Sensor</div>
+</div>
+
+<!-- ══════════════════════════════════════════ TAB 1 — FLOW ══════════════════════════════════════════ -->
+<div id="flow" class="panel active">
+  <div class="legend">
+    <div class="leg"><div class="leg-dot" style="background:var(--accent)"></div>Core module</div>
+    <div class="leg"><div class="leg-dot" style="background:var(--ok)"></div>ML model</div>
+    <div class="leg"><div class="leg-dot" style="background:var(--amber)"></div>Plugin slot</div>
+  </div>
+
+  <div class="g2">
+    <div>
+      <div class="card cyan">
+        <div class="card-title"><span class="dot"></span>Processing Pipeline</div>
+        <div class="flow-wrap">
+          <div class="flow-node">
+            <div class="icon">📷</div>
+            <div><div class="fname">Camera</div><div class="fdesc">core/camera.py — OpenCV VideoCapture</div></div>
+            <div class="ftag core">CORE</div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="flow-node">
+            <div class="icon">🧠</div>
+            <div><div class="fname">① Face Verification</div><div class="fdesc">MobileNet TFLite — is this the right driver?</div></div>
+            <div class="ftag model">MODEL</div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="flow-node">
+            <div class="icon">🍺</div>
+            <div><div class="fname">② Alcohol Test</div><div class="fdesc">sensors/alcohol_sensor.py — is the driver sober?</div></div>
+            <div class="ftag plugin">PLUGIN</div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="flow-node">
+            <div class="icon">👁️</div>
+            <div><div class="fname">③ Drowsiness Monitor</div><div class="fdesc">EAR · MAR · Head Pitch — only if ①✓ and ②✓</div></div>
+            <div class="ftag core">CORE</div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="flow-node">
+            <div class="icon">🔔</div>
+            <div><div class="fname">Alert Manager</div><div class="fdesc">Buzzer (GPIO/audio) + file log, priority-ordered</div></div>
+            <div class="ftag core">CORE</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card green">
+        <div class="card-title"><span class="dot"></span>What Each Stage Detects</div>
+        <table style="width:100%;font-size:.72rem;border-collapse:collapse;">
+          <tr style="color:var(--dim);font-family:'JetBrains Mono',monospace;font-size:.62rem;">
+            <td style="padding:.4rem .5rem;">#</td><td style="padding:.4rem .5rem;">MODULE</td><td style="padding:.4rem .5rem;">DETECTS</td><td style="padding:.4rem .5rem;">METHOD</td>
+          </tr>
+          <tr style="border-top:1px solid var(--b);">
+            <td style="padding:.5rem;color:var(--dim);">①</td>
+            <td style="padding:.5rem;color:var(--ok);font-weight:700;">Face ID</td>
+            <td style="padding:.5rem;">Known driver &gt; 80% conf</td>
+            <td style="padding:.5rem;color:var(--dim);font-family:'JetBrains Mono',monospace;font-size:.65rem;">MobileNet TFLite</td>
+          </tr>
+          <tr style="border-top:1px solid var(--b);">
+            <td style="padding:.5rem;color:var(--dim);">②</td>
+            <td style="padding:.5rem;color:var(--amber);font-weight:700;">Alcohol ⚡</td>
+            <td style="padding:.5rem;">BAC proxy &gt; threshold</td>
+            <td style="padding:.5rem;color:var(--dim);font-family:'JetBrains Mono',monospace;font-size:.65rem;">GPIO / Serial</td>
+          </tr>
+          <tr style="border-top:1px solid var(--b);">
+            <td style="padding:.5rem;color:var(--dim);">③</td>
+            <td style="padding:.5rem;color:var(--accent);font-weight:700;">Eye Closure</td>
+            <td style="padding:.5rem;">EAR &lt; 0.25 for 20 frames</td>
+            <td style="padding:.5rem;color:var(--dim);font-family:'JetBrains Mono',monospace;font-size:.65rem;">dlib pts 36–48</td>
+          </tr>
+          <tr style="border-top:1px solid var(--b);">
+            <td style="padding:.5rem;color:var(--dim);">③</td>
+            <td style="padding:.5rem;color:var(--accent);font-weight:700;">Yawning</td>
+            <td style="padding:.5rem;">MAR &gt; 0.60</td>
+            <td style="padding:.5rem;color:var(--dim);font-family:'JetBrains Mono',monospace;font-size:.65rem;">dlib pts 48–68</td>
+          </tr>
+          <tr style="border-top:1px solid var(--b);">
+            <td style="padding:.5rem;color:var(--dim);">③</td>
+            <td style="padding:.5rem;color:var(--accent);font-weight:700;">Head Nod</td>
+            <td style="padding:.5rem;">Pitch &gt; 15° for 10 frames</td>
+            <td style="padding:.5rem;color:var(--dim);font-family:'JetBrains Mono',monospace;font-size:.65rem;">solvePnP</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="card orange">
+        <div class="card-title"><span class="dot"></span>PC ↔ Pi Portability</div>
+        <div style="font-size:.75rem;line-height:1.9;">
+          <div style="margin-bottom:.5rem;">✅ Same Python code runs on both</div>
+          <div style="margin-bottom:.5rem;">✅ Platform auto-detected at runtime</div>
+          <div style="margin-bottom:.5rem;">✅ TFLite model file identical on both</div>
+          <div style="margin-bottom:.5rem;">✅ GPIO calls only execute on Pi</div>
+          <div style="margin-bottom:.5rem;">✅ USB serial fallback works on PC</div>
+          <div>✅ <code style="font-family:'JetBrains Mono',monospace;font-size:.68rem;color:var(--accent);">rsync -avz driver_monitor/ pi@raspberrypi:~/driver_monitor/</code></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════ TAB 2 — FILE TREE ══════════════════════════════════════════ -->
+<div id="tree" class="panel">
+  <div class="card cyan">
+    <div class="card-title"><span class="dot"></span>Project File Structure</div>
+    <div class="tree">
+      <div><span class="folder">driver_monitor/</span></div>
+      <div class="i1"><span class="file main">main.py</span><span class="comment">← run this on both PC and Pi</span></div>
+      <div class="i1"><span class="file main">requirements.txt</span></div>
+      <div class="i1">&nbsp;</div>
+      <div class="i1"><span class="folder">config/</span></div>
+      <div class="i2"><span class="file main">settings.py</span><span class="comment">← all thresholds + platform config</span></div>
+      <div class="i1">&nbsp;</div>
+      <div class="i1"><span class="folder">core/</span><span class="comment">← main detection logic</span></div>
+      <div class="i2"><span class="file main">pipeline.py</span><span class="comment">← chains all stages together</span></div>
+      <div class="i2"><span class="file main">camera.py</span><span class="comment">← OpenCV camera abstraction</span></div>
+      <div class="i2"><span class="file main">drowsiness_detector.py</span><span class="comment">← EAR, MAR, head nod</span></div>
+      <div class="i2"><span class="file main">face_verifier.py</span><span class="comment">← MobileNet TFLite</span></div>
+      <div class="i2"><span class="file">result.py</span><span class="comment">← shared data object</span></div>
+      <div class="i1">&nbsp;</div>
+      <div class="i1"><span class="folder">sensors/</span><span class="comment">← hardware sensors</span></div>
+      <div class="i2"><span class="file">base_sensor.py</span><span class="comment">← interface all sensors implement</span></div>
+      <div class="i2"><span class="file">sensor_manager.py</span><span class="comment">← runs all sensors</span></div>
+      <div class="i2"><span class="file plugin">alcohol_sensor.py</span><span class="comment">← ⚡ PLUGIN SLOT — fill in when ready</span></div>
+      <div class="i1">&nbsp;</div>
+      <div class="i1"><span class="folder">alerts/</span></div>
+      <div class="i2"><span class="file main">alert_manager.py</span><span class="comment">← buzzer + file log</span></div>
+      <div class="i1">&nbsp;</div>
+      <div class="i1"><span class="folder">models/</span><span class="comment">← put your .tflite/.dat files here</span></div>
+      <div class="i2"><span class="file plugin">mobilenet_face.tflite</span><span class="comment">← your MobileNet model</span></div>
+      <div class="i2"><span class="file plugin">shape_predictor_68_face_landmarks.dat</span><span class="comment">← dlib model</span></div>
+      <div class="i1">&nbsp;</div>
+      <div class="i1"><span class="folder">utils/</span></div>
+      <div class="i2"><span class="file">logger.py</span></div>
+      <div class="i1">&nbsp;</div>
+      <div class="i1"><span class="folder">logs/</span><span class="comment">← auto-created at runtime</span></div>
+      <div class="i2"><span class="file">system.log</span></div>
+      <div class="i2"><span class="file">alerts.log</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════ TAB 3 — SETUP ══════════════════════════════════════════ -->
+<div id="setup" class="panel">
+  <div class="g2">
+    <div>
+      <div class="card cyan">
+        <div class="card-title"><span class="dot"></span>PC Setup (Development)</div>
+        <div class="code">
+<div class="comment"># 1. Clone / create project</div>
+<div class="cmd">cd driver_monitor</div>
+<div>&nbsp;</div>
+<div class="comment"># 2. Virtual environment</div>
+<div class="cmd">python -m venv venv</div>
+<div class="cmd">source venv/bin/activate  <span class="comment"># Linux/Mac</span></div>
+<div class="cmd">venv\Scripts\activate     <span class="comment"># Windows</span></div>
+<div>&nbsp;</div>
+<div class="comment"># 3. Dependencies</div>
+<div class="cmd">pip install cmake</div>
+<div class="cmd">pip install -r requirements.txt</div>
+<div>&nbsp;</div>
+<div class="comment"># 4. Download dlib model</div>
+<div class="cmd">wget <span class="highlight">http://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2</span></div>
+<div class="cmd">bzip2 -d shape_predictor_68_face_landmarks.dat.bz2</div>
+<div class="cmd">mv shape_predictor_68_face_landmarks.dat models/</div>
+<div>&nbsp;</div>
+<div class="comment"># 5. Put your MobileNet .tflite in models/</div>
+<div>&nbsp;</div>
+<div class="comment"># 6. Run</div>
+<div class="cmd">python main.py</div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card green">
+        <div class="card-title"><span class="dot"></span>Pi Transfer (Deploy)</div>
+        <div class="code">
+<div class="comment"># From your PC — sync project to Pi</div>
+<div class="cmd">rsync -avz driver_monitor/ \</div>
+<div class="cmd">  pi@raspberrypi.local:~/driver_monitor/</div>
+<div>&nbsp;</div>
+<div class="comment"># SSH into Pi</div>
+<div class="cmd">ssh pi@raspberrypi.local</div>
+<div class="cmd">cd ~/driver_monitor</div>
+<div>&nbsp;</div>
+<div class="comment"># Pi-specific deps (lighter TFLite)</div>
+<div class="cmd">pip install tflite-runtime</div>
+<div class="cmd">pip install opencv-python-headless</div>
+<div class="cmd">pip install dlib scipy imutils</div>
+<div>&nbsp;</div>
+<div class="comment"># Run — identical command</div>
+<div class="cmd">python main.py</div>
+<div>&nbsp;</div>
+<div class="comment"># Headless (no monitor)</div>
+<div class="highlight">Set SHOW_FEED = False in settings.py</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card amber">
+    <div class="card-title"><span class="dot"></span>Setup Checklist</div>
+    <div class="checklist" id="checklist">
+      <div class="csection">Models</div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Download dlib 68-point landmark model</div><div class="cdesc">shape_predictor_68_face_landmarks.dat → models/</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Place MobileNet TFLite model</div><div class="cdesc">mobilenet_face.tflite → models/</div></div></div>
+
+      <div class="csection">PC Dev</div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Install dependencies on PC</div><div class="cdesc">pip install cmake && pip install -r requirements.txt</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Test camera opens</div><div class="cdesc">python main.py — check for "Camera opened" in log</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Tune EAR/MAR thresholds for your face</div><div class="cdesc">config/settings.py → EAR_THRESHOLD, MAR_THRESHOLD</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Verify drowsiness alerts trigger correctly</div><div class="cdesc">Close eyes / open mouth wide and check alert banner</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Test face verification pipeline</div><div class="cdesc">Confirm MobileNet loads and returns confidence score</div></div></div>
+
+      <div class="csection">Pi Deployment</div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">rsync project to Pi</div><div class="cdesc">rsync -avz driver_monitor/ pi@raspberrypi.local:~/driver_monitor/</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Install Pi-specific deps</div><div class="cdesc">tflite-runtime, opencv-python-headless, gpiozero</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Set SHOW_FEED based on Pi display setup</div><div class="cdesc">True if monitor attached, False if headless</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Wire buzzer to GPIO pin 18</div><div class="cdesc">Or update ALERT_BUZZER_GPIO_PIN in settings.py</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">python main.py on Pi — verify identical behaviour</div></div></div>
+
+      <div class="csection">Alcohol Sensor (when acquired)</div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Wire MQ-3 to Pi GPIO/ADC or USB</div><div class="cdesc">See sensors/alcohol_sensor.py comments</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Implement _init_gpio() / _read_gpio()</div><div class="cdesc">sensors/alcohol_sensor.py — only this file needs editing</div></div></div>
+      <div class="check-item" onclick="toggle(this)"><div class="check-box">✓</div><div><div class="clabel">Set ALCOHOL_SENSOR_ENABLED = True in settings.py</div></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════ TAB 4 — PLUGIN ══════════════════════════════════════════ -->
+<div id="plugin" class="panel">
+  <div class="card amber">
+    <div class="card-title"><span class="dot"></span>How to Plug In the Alcohol Sensor (3 Steps)</div>
+
+    <div style="display:flex;flex-direction:column;gap:1rem;">
+
+      <div style="background:#0a0c10;border-radius:8px;padding:1rem;border-left:3px solid var(--amber);">
+        <div style="font-size:.75rem;font-weight:700;margin-bottom:.5rem;color:var(--amber);">Step 1 — config/settings.py</div>
+        <div class="code">
+<span class="highlight">ALCOHOL_SENSOR_ENABLED</span> = <span class="cmd">True</span>
+<span class="highlight">ALCOHOL_GPIO_PIN</span> = <span class="cmd">17</span>       <span class="comment"># BCM pin for Pi</span>
+<span class="highlight">ALCOHOL_THRESHOLD</span> = <span class="cmd">0.5</span>     <span class="comment"># Adjust to your sensor</span>
+        </div>
+      </div>
+
+      <div style="background:#0a0c10;border-radius:8px;padding:1rem;border-left:3px solid var(--amber);">
+        <div style="font-size:.75rem;font-weight:700;margin-bottom:.5rem;color:var(--amber);">Step 2 — sensors/alcohol_sensor.py (fill in the TODOs)</div>
+        <div class="code">
+<span class="comment"># Pi path (MQ-3 via MCP3008 ADC)</span>
+<span class="cmd">def</span> _init_gpio(self):
+    <span class="cmd">from</span> gpiozero <span class="cmd">import</span> MCP3008
+    self._adc = MCP3008(channel=0)
+    self._gpio_ready = <span class="cmd">True</span>
+
+<span class="cmd">def</span> _read_gpio(self) -> float:
+    <span class="cmd">return</span> self._adc.value   <span class="comment"># 0.0–1.0</span>
+
+<span class="comment"># PC path (Arduino reading MQ-3 → serial)</span>
+<span class="cmd">def</span> _init_serial(self):
+    <span class="cmd">import</span> serial
+    self._serial_conn = serial.Serial(
+        self.s.ALCOHOL_SERIAL_PORT, 9600, timeout=1
+    )
+
+<span class="cmd">def</span> _read_serial(self) -> float:
+    line = self._serial_conn.readline().decode().strip()
+    <span class="cmd">return</span> float(line)
+        </div>
+      </div>
+
+      <div style="background:#0a0c10;border-radius:8px;padding:1rem;border-left:3px solid var(--ok);">
+        <div style="font-size:.75rem;font-weight:700;margin-bottom:.5rem;color:var(--ok);">Step 3 — Done ✓</div>
+        <div style="font-size:.8rem;line-height:1.9;">
+          No other file needs to change. The sensor manager picks it up automatically.<br>
+          The pipeline reads it. The alert manager triggers on it. The annotated frame shows it.
+        </div>
+      </div>
+
+      <div style="background:#0a0c10;border-radius:8px;padding:1rem;border-left:3px solid var(--accent);">
+        <div style="font-size:.75rem;font-weight:700;margin-bottom:.5rem;color:var(--accent);">Adding ANY future sensor (same pattern)</div>
+        <div class="code">
+<span class="comment"># 1. Create sensors/my_new_sensor.py → subclass BaseSensor</span>
+<span class="comment"># 2. Implement is_available() and read(result)</span>
+<span class="comment"># 3. In sensors/sensor_manager.py:</span>
+<span class="cmd">from</span> sensors.my_new_sensor <span class="cmd">import</span> MyNewSensor
+self._sensors.append(MyNewSensor(settings))
+<span class="comment"># Done — zero changes elsewhere</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function showTab(id){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+function toggle(el){
+  el.classList.toggle('done');
+}
+</script>
+</body>
+</html>

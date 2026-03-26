@@ -1,0 +1,52 @@
+# ── Python ────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# ── Virtual Environment ───────────────────────────────────
+env/
+venv/
+.venv/
+ENV/
+
+# ── Models (too large for Git) ────────────────────────────
+models/shape_predictor_68_face_landmarks.dat
+models/shape_predictor_68_face_landmarks.dat.bz2
+models/driver_embedding.pt
+models/calibration.json
+
+# ── Logs ──────────────────────────────────────────────────
+logs/
+*.log
+
+# ── OS Files ──────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── VS Code ───────────────────────────────────────────────
+.vscode/
+*.code-workspace
+
+# ── PyTorch and model cache ───────────────────────────────
+*.pt
+*.pth
+*.tflite
+*.h5
+*.pkl
+~/.cache/torch/
+
+# ── Environment variables ─────────────────────────────────
+.env
+.env.local
+
+# ── Test and temp files ───────────────────────────────────
+*.tmp
+*.bak
+temp/
+tmp/

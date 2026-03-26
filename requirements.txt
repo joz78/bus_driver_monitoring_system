@@ -1,0 +1,20 @@
+# ── Core (install on both PC and Pi) ─────────────────────────────────────────
+opencv-python>=4.8
+numpy>=1.24
+scipy>=1.11
+dlib>=19.24          # Requires cmake: pip install cmake first
+imutils>=0.5.4
+
+# ── PyTorch (CPU) — same command works on PC and Pi ──────────────────────────
+# torchvision downloads MobileNetV3-Small weights automatically on first run.
+torch>=2.1
+torchvision>=0.16
+# Install command for both PC and Pi:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+# ── Pi GPIO (install ONLY on Pi) ──────────────────────────────────────────────
+# gpiozero            # For buzzer + future GPIO sensors
+# RPi.GPIO
+
+# ── Alcohol sensor serial (optional, USB on PC) ───────────────────────────────
+# pyserial>=3.5
